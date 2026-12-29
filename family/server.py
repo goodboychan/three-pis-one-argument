@@ -12,7 +12,9 @@ POST /classify  JPEG or PNG -> this device's top 5
 POST /rebut     {"ranked": [...], "others": {...}} -> keep or change the answer
 POST /round     JPEG or PNG -> a whole round as JSON, or text with ?format=text (moderator only)
 POST /play      take a photo with the webcam and play a round, same replies (moderator only)
-GET  /photo     the last photo taken by /play (moderator only)
+GET  /          the stage: the photo, the family and their speech bubbles (moderator only)
+GET  /last      the last round as JSON (moderator only)
+GET  /photo     the photo of the last round (moderator only)
 GET  /health
 """
 import io
@@ -23,6 +25,7 @@ import time
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor, wait
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from PIL import Image, ImageOps
@@ -33,6 +36,19 @@ from .debate import DEFAULT_YIELD, SPEAKING_ORDER, Decision, Guess, decide, run_
 from .labels import Labels
 
 MAX_BODY = 12 * 1024 * 1024
+HERE = Path(__file__).parent
+PAGES = {"/": ("stage.html", "text/html; charset=utf-8"),
+         "/font.woff2": ("fonts/grandstander.woff2", "font/woff2")}
+
+
+def board_name():
+    """"Raspberry Pi 5" on a Raspberry Pi 5, or None on a computer that does not say."""
+    try:
+        name = Path("/proc/device-tree/model").read_text().strip("\0\n ")
+    except OSError:
+        return None
+    name = name.split(" Rev ")[0].replace(" Model B Plus", "B+").replace(" Model B", "B")
+    return name.replace("Pi 5B", "Pi 5")
 
 
 def open_photo(body):
@@ -47,6 +63,7 @@ class Device:
         self.role = role
         self.model_name = model or models.DEFAULT_MODEL[role]
         self.yield_width = DEFAULT_YIELD[role] if yield_width is None else yield_width
+        self.board = board_name()
         self.labels = Labels()
         self.model = models.load(self.model_name, threads)
         self.lock = threading.Lock()  # the interpreters are not safe to share between requests
@@ -58,7 +75,7 @@ class Device:
             start = time.perf_counter()
             probs = self.model(image)
             ms = (time.perf_counter() - start) * 1000
-        return {"role": self.role, "model": self.model_name, "ms": round(ms, 1),
+        return {"role": self.role, "model": self.model_name, "board": self.board, "ms": round(ms, 1),
                 "ranked": [[g.label, g.prob] for g in self.labels.top5(probs)]}
 
     def rebut(self, body):
@@ -70,7 +87,8 @@ class Device:
 class Moderator:
     def __init__(self, urls, timeout, camera=None):
         self.urls, self.timeout, self.camera = urls, timeout, camera
-        self.photo = None
+        self.last = None  # (photo, result) of the last round
+        self.rounds = 0
         self.pool = ThreadPoolExecutor(16)
         self.lock = threading.Lock()  # one argument at a time
 
@@ -94,8 +112,7 @@ class Moderator:
         return replies
 
     def play(self):
-        self.photo = self.camera.shoot()
-        return self.round(self.photo)
+        return self.round(self.camera.shoot())
 
     def round(self, body):
         open_photo(body)  # a broken photo is the sender's error, not three sleeping devices
@@ -111,13 +128,13 @@ class Moderator:
 
             answers, decisions, label = run_round(opinions, ask)
             seconds = time.perf_counter() - start
-
-        script = [[r, lines.opening(r, opinions[r][0]) if r in opinions else lines.ABSENT[r]]
-                  for r in SPEAKING_ORDER if r in self.urls]
-        script += [[d.role, lines.rebuttal(d)] for d in decisions]
-        script.append(["moderator", lines.closing(label)])
-        return {"verdict": label, "answers": answers, "seconds": round(seconds, 3), "script": script,
-                "opinions": replies, "decisions": [d.to_dict() for d in decisions]}
+            script = lines.write_script(self.urls, opinions, decisions, answers, label, self.rounds)
+            self.rounds += 1
+            result = {"round": self.rounds, "verdict": label, "answers": answers,
+                      "seconds": round(seconds, 3), "script": script, "opinions": replies,
+                      "decisions": [d.to_dict() for d in decisions]}
+            self.last = body, result
+            return result
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -129,13 +146,21 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(status)
         self.send_header("Content-Type", kind)
         self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self.wfile.write(body)
 
     def do_GET(self):
-        if self.path == "/photo" and self.moderator and self.moderator.photo:
-            return self.reply(200, self.moderator.photo, "image/jpeg")
-        if self.path != "/health":
+        path = urlsplit(self.path).path
+        if self.moderator and path in PAGES:
+            name, kind = PAGES[path]
+            return self.reply(200, (HERE / name).read_bytes(), kind)
+        if self.moderator and path == "/last":
+            return self.reply(200, self.moderator.last[1] if self.moderator.last else {"round": 0})
+        if self.moderator and path == "/photo" and self.moderator.last:
+            photo = self.moderator.last[0]
+            return self.reply(200, photo, "image/png" if photo.startswith(b"\x89PNG") else "image/jpeg")
+        if path != "/health":
             return self.reply(404, {"error": "not found"})
         self.reply(200, {"role": self.device.role, "model": self.device.model_name,
                          "yield": self.device.yield_width, "moderator": self.moderator is not None})
@@ -168,7 +193,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def reply_round(self, result, url):
         if parse_qs(url.query).get("format") == ["text"]:
-            text = "".join(f"{role.upper():>9}  {line}\n" for role, line in result["script"])
+            text = "".join(f"{line['role'].upper():>9}  {line['text']}\n" for line in result["script"])
             return self.reply(200, text.encode(), "text/plain; charset=utf-8")
         self.reply(200, result)
 

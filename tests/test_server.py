@@ -3,15 +3,16 @@ import json
 import threading
 import time
 import unittest
+import urllib.error
+import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from PIL import Image
 
-from family import lines
 from family.camera import Camera, CameraError
 from family.debate import DEFAULT_YIELD, Guess, decide
 from family.labels import Labels
-from family.server import Moderator, open_photo
+from family.server import Handler, Moderator, open_photo
 
 
 def fake_device(role, ranked, delay=0):
@@ -60,7 +61,7 @@ class Rounds(unittest.TestCase):
         result = self.play(("grandpa", [["vase", .6]]), ("parent", [["bowl", .5], ["mug", .4]]),
                            ("kid", [["mug", .5], ["bowl", .3]]))
         self.assertEqual(result["verdict"], "bowl")
-        self.assertEqual([role for role, _ in result["script"]],
+        self.assertEqual([line["role"] for line in result["script"]],
                          ["kid", "parent", "grandpa"] * 2 + ["moderator"])
 
     def test_slow_grandpa_is_declared_asleep(self):
@@ -69,7 +70,7 @@ class Rounds(unittest.TestCase):
                            ("kid", [["mug", .9]]), timeout=.3)
         self.assertLess(time.perf_counter() - start, 1.5)
         self.assertEqual((result["verdict"], "grandpa" in result["answers"]), ("mug", False))
-        self.assertIn(["grandpa", lines.ABSENT["grandpa"]], result["script"])
+        self.assertIn(("grandpa", "absent"), [(line["role"], line["beat"]) for line in result["script"]])
 
     def test_phone_photo_is_turned_upright(self):
         exif, photo = Image.Exif(), io.BytesIO()
@@ -80,6 +81,31 @@ class Rounds(unittest.TestCase):
     def test_broken_photo_is_an_error(self):
         with self.assertRaises(OSError):
             Moderator({}, 1).round(b"hello")
+
+
+class Stage(unittest.TestCase):
+    def get(self, path, moderator):
+        handler = type("Quiet", (Handler,), {"moderator": moderator, "log_message": lambda *a: None})
+        server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        with urllib.request.urlopen(f"http://127.0.0.1:{server.server_port}{path}", timeout=2) as reply:
+            return reply.headers["Content-Type"], reply.read()
+
+    def test_the_moderator_serves_the_page_the_font_and_the_last_round(self):
+        moderator = Moderator({}, 1)
+        self.assertIn(b"Three Pis, One Argument", self.get("/", moderator)[1])
+        self.assertEqual(self.get("/font.woff2", moderator)[1][:4], b"wOF2")
+        self.assertEqual(json.loads(self.get("/last", moderator)[1]), {"round": 0})
+        moderator.last = b"\x89PNG...", {"round": 1}
+        self.assertEqual(self.get("/photo?round=1", moderator), ("image/png", b"\x89PNG..."))
+
+    def test_the_others_serve_no_page(self):
+        with self.assertRaises(urllib.error.HTTPError) as caught:
+            self.get("/", None)
+        caught.exception.close()
+        self.assertEqual(caught.exception.code, 404)
 
 
 class WebcamPhoto(unittest.TestCase):

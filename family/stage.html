@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Three Pis, One Argument</title>
+<link rel="icon" href="data:,">
+<style>
+@font-face { font-family: Grandstander; src: url(/font.woff2) format("woff2"); font-weight: 100 900; }
+:root {
+  --wall: #7d2440; --stripe: #872a48; --table: #e2b877; --edge: #b98544;
+  --ink: #2a1520; --paper: #fffaf0; --quiet: #6b5560; --track: #eadfd2;
+  --kid: #ffc83d; --parent: #7fc8ee; --grandpa: #d3bdf2; --moderator: #fffaf0;
+}
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; }
+body {
+  font: 500 1em/1.25 Grandstander, "Trebuchet MS", sans-serif; color: var(--ink); overflow: hidden;
+  font-size: min(1vw, 1.7778vh);  /* 1em is 1/100 of a 16:9 stage */
+  background: repeating-linear-gradient(90deg, var(--wall) 0 3em, var(--stripe) 3em 6em);
+}
+main {
+  position: relative; width: 100em; height: 56.25em; margin: calc(50vh - 28.125em) auto 0;
+  display: grid; grid-template: 33.5em 1fr / 33em 1fr; column-gap: 3em; padding: 2.6em 3em 2em;
+}
+.table { position: fixed; inset: calc(50vh + 12.6em) 0 0; background: var(--table); border-top: .9em solid var(--edge); }
+
+/* The picture everybody is looking at */
+.picture { position: relative; align-self: start; }
+.frame { background: #f1d9a4; padding: 1em; border-radius: .5em; }
+.frame div { aspect-ratio: 16/9; background: #4d1427; overflow: hidden; display: grid; place-items: center;
+  color: #f7dfe5; font-size: 1.7em; text-align: center; padding: 0 1.5em; }
+.frame div:has(img:not([hidden])) { padding: 0; }
+img { width: 100%; height: 100%; object-fit: contain; display: block; }
+[hidden] { display: none !important; }
+.plaque { margin-top: 1.4em; color: var(--paper); min-height: 8em; }
+.plaque p { font-size: 1.7em; }
+.plaque p:not(:empty) + strong[hidden] + button { margin-top: .5em; }
+.plaque strong { display: block; font-size: 5.6em; line-height: 1; font-weight: 800; text-wrap: balance; overflow-wrap: anywhere; }
+.plaque strong.long { font-size: 3.6em; }
+.dinner { position: absolute; left: 7em; bottom: 2.4em; width: 23em; overflow: visible; }
+.steam { animation: rise 3s infinite ease-in-out; } .steam.b { animation-delay: 1s; } .steam.c { animation-delay: 2s; }
+.cold .steam { display: none; }
+@keyframes rise { 0% { opacity: 0; transform: translateY(8px); } 50% { opacity: .85; } 100% { opacity: 0; transform: translateY(-14px); } }
+button {
+  font: inherit; font-size: 2.6em; font-weight: 700; line-height: 1; color: var(--ink); background: var(--kid); border: 0;
+  border-radius: .5em; padding: .7em 1.1em .6em; cursor: pointer; transition: background .15s;
+}
+button:hover { background: #ffd96f; }
+button:focus-visible { outline: .15em solid var(--paper); outline-offset: .15em; }
+.plaque .keys { margin-top: .8em; font-size: 1.35em; color: #f3d3dc; }
+
+/* One voice at a time: a single bubble whose tail moves to the speaker */
+.family { grid-column: 2; grid-row: 1 / 3; display: grid; grid-template: 17.5em 14.6em 1fr / repeat(3, minmax(0, 1fr)); column-gap: 1.6em; }
+.bubble {
+  grid-column: 1 / 4; position: relative; align-self: end; margin-bottom: 3.5em; min-height: 9em; display: flex; align-items: center;
+  background: var(--paper); border-radius: 2.2em; padding: 1.4em 2.2em 1.2em; --who: var(--moderator); border: .45em solid var(--who);
+}
+.bubble p { font-size: 3.1em; line-height: 1.18; font-weight: 600; text-wrap: pretty; }
+.bubble::after {
+  content: ""; position: absolute; top: calc(100% - .1em); left: var(--tail, 50%); width: 3.2em; height: 2.2em; margin-left: -1.6em;
+  background: var(--who); clip-path: polygon(0 0, 100% 0, 50% 100%); transition: left .25s ease-out;
+}
+.bubble.moderator::after { display: none; }
+.bubble.moderator { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.bubble.empty { visibility: hidden; }
+
+.person { grid-row: 2 / 4; display: grid; grid-template: subgrid / minmax(0, 1fr); text-align: center; min-width: 0; }
+.person svg { height: 15.6em; width: 100%; overflow: visible; align-self: end; transition: transform .2s ease-out; }
+.person.talking svg { transform: translateY(-.6em); }
+.card { position: relative; background: var(--paper); border-top: .8em solid var(--who); border-radius: .4em; padding: .8em 1.1em 1em; text-align: left; align-self: start; min-height: 18.6em; }
+.card h2 { font-size: 1.5em; font-weight: 700; }
+.card small { display: block; font-size: 1.05em; color: var(--quiet); }
+.card h2 + small { min-height: 1.25em; }
+.answer { font-size: 2.3em; line-height: 1.15; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.answer-box { height: 4em; display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; }
+.card h2 { display: flex; justify-content: space-between; gap: 1em; }
+.card h2 s { font-weight: 500; font-size: .9em; color: var(--quiet); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+ol { list-style: none; padding: 0; }
+li { position: relative; display: flex; justify-content: space-between; gap: .6em; font-size: 1.2em; line-height: 1; padding: .3em .45em .22em; margin-bottom: .16em; background: var(--track); border-radius: .25em; overflow: hidden; isolation: isolate; }
+li::before { content: ""; position: absolute; inset: 0; width: var(--p); background: var(--who); z-index: -1; }
+li span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+li.cited { box-shadow: inset 0 0 0 .16em var(--ink); font-weight: 800; }
+.kid { --who: var(--kid); } .parent { --who: var(--parent); } .grandpa { --who: var(--grandpa); }
+
+/* Faces */
+.lid, .asleep .eye, .zzz { display: none; }
+.asleep .lid, .asleep .zzz { display: inline; }
+.pupil { transition: transform .3s ease-out; }
+.looking .pupil { transform: translate(-7px, -6px); }
+.brow { transition: transform .2s ease-out; transform-box: fill-box; transform-origin: center; }
+.hold .brow.l { transform: translateY(5px) rotate(16deg); } .hold .brow.r { transform: translateY(5px) rotate(-16deg); }
+.concede .brow.l { transform: translateY(-4px) rotate(-16deg); } .concede .brow.r { transform: translateY(-4px) rotate(16deg); }
+.mouth { transform-box: fill-box; transform-origin: center; transform: scaleY(.28); }
+.talking .mouth { animation: talk .26s infinite alternate ease-in-out; }
+.eye { transform-box: fill-box; transform-origin: center; animation: blink 5s infinite; }
+.parent .eye { animation-delay: 1.3s; } .grandpa .eye { animation-delay: 2.9s; animation-duration: 7s; }
+@keyframes talk { from { transform: scaleY(.35); } to { transform: scaleY(1.15); } }
+@keyframes blink { 0%, 96%, 100% { transform: scaleY(1); } 98% { transform: scaleY(.08); } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+@media (max-aspect-ratio: 1/1) {  /* a phone held upright: the picture on top, the family below */
+  body { font-size: 1.32vw; overflow: auto; }
+  main { width: auto; height: auto; margin: 0; display: block; }
+  .picture { margin-bottom: 2em; } .frame { max-width: 48em; } .table, .dinner { display: none; }
+  .card { min-height: 0; } .family { grid-template-rows: 19em 14.6em auto; column-gap: 1em; }
+}
+</style>
+</head>
+<body>
+<div class="table"></div>
+<main>
+  <svg class="dinner" id="dinner" viewBox="0 0 230 130" aria-hidden="true">
+    <g fill="none" stroke="#fffaf0" stroke-width="7" stroke-linecap="round"><path class="steam" d="M84 44q-9-11 0-20t0-18"/><path class="steam b" d="M115 40q-9-11 0-20t0-18"/><path class="steam c" d="M146 44q-9-11 0-20t0-18"/></g>
+    <ellipse cx="115" cy="116" rx="112" ry="12" fill="#c9995b"/>
+    <path d="M27 60h176c0 38-32 60-60 60H87c-28 0-60-22-60-60z" fill="#3f6fa3"/>
+    <ellipse cx="115" cy="60" rx="88" ry="15" fill="#305985"/><ellipse cx="115" cy="62" rx="78" ry="11" fill="#e8743b"/>
+    <g fill="#ffc83d"><circle cx="84" cy="62" r="6"/><circle cx="128" cy="66" r="6"/><circle cx="154" cy="60" r="5"/></g>
+  </svg>
+  <section class="picture" aria-label="The photo">
+    <div class="frame"><div><span id="hint">Put something in front of the camera.</span><img id="photo" alt="The photo the family is looking at" hidden></div></div>
+    <div class="plaque">
+      <p id="note"></p>
+      <strong id="verdict" hidden></strong>
+      <button id="ask">Ask the family</button>
+      <p class="keys" id="keys">Space: ask, or skip to the next line. R: play the last round again.</p>
+    </div>
+  </section>
+  <section class="family" aria-label="The family">
+    <div class="bubble empty" id="bubble" aria-live="polite"><p></p></div>
+
+    <article class="person kid" data-role="kid">
+      <svg viewBox="0 0 240 200" aria-hidden="true">
+        <g stroke="#f4c542" stroke-width="7" stroke-linecap="round"><path d="M62 42 50 12M80 40 74 4M98 40 96 10M116 40 118 0M134 40 140 10M152 40 162 4M170 42 184 14"/></g>
+        <rect x="52" y="36" width="130" height="14" rx="3" fill="#20151a"/>
+        <rect x="32" y="46" width="172" height="150" rx="16" fill="#2fb573"/>
+        <g fill="#1c7d4d"><circle cx="48" cy="62" r="6"/><circle cx="188" cy="62" r="6"/></g>
+        <path d="M34 108C22 20 214 20 202 108" fill="none" stroke="#ff6b4a" stroke-width="11"/>
+        <rect x="14" y="88" width="28" height="52" rx="12" fill="#ff6b4a"/><rect x="194" y="88" width="28" height="52" rx="12" fill="#ff6b4a"/>
+        <g class="eye"><circle cx="88" cy="112" r="20" fill="#fff"/><circle cx="148" cy="112" r="20" fill="#fff"/><g class="pupil" fill="#20151a"><circle cx="90" cy="114" r="9"/><circle cx="146" cy="114" r="9"/></g></g>
+        <path class="lid" d="M70 114q18 14 36 0M130 114q18 14 36 0" fill="none" stroke="#20151a" stroke-width="6" stroke-linecap="round"/>
+        <path class="brow l" d="M72 84h30" stroke="#20151a" stroke-width="7" stroke-linecap="round"/><path class="brow r" d="M134 84h30" stroke="#20151a" stroke-width="7" stroke-linecap="round"/>
+        <path class="mouth" d="M96 152h44q-4 24-22 24t-22-24z" fill="#20151a"/>
+        <text class="zzz" x="196" y="30" font-size="34" font-weight="800" fill="#fffaf0">zzz</text>
+      </svg>
+    </article>
+
+    <article class="person parent" data-role="parent">
+      <svg viewBox="0 0 240 200" aria-hidden="true">
+        <g stroke="#d9a92e" stroke-width="7" stroke-linecap="round"><path d="M62 40V22M78 40V22M94 40V22M110 40V22M126 40V22M142 40V22M158 40V22M172 40V22"/></g>
+        <rect x="52" y="36" width="130" height="14" rx="3" fill="#20151a"/>
+        <rect x="32" y="46" width="172" height="150" rx="16" fill="#1f9a63"/>
+        <g fill="#146b43"><circle cx="48" cy="62" r="6"/><circle cx="188" cy="62" r="6"/></g>
+        <rect x="16" y="92" width="22" height="42" rx="4" fill="#cfd4d8"/><rect x="198" y="92" width="22" height="42" rx="4" fill="#cfd4d8"/>
+        <path d="M72 138q16 9 32 0M132 138q16 9 32 0" fill="none" stroke="#146b43" stroke-width="5" stroke-linecap="round"/>
+        <g class="eye"><circle cx="88" cy="112" r="18" fill="#fff"/><circle cx="148" cy="112" r="18" fill="#fff"/><g class="pupil" fill="#20151a"><circle cx="89" cy="115" r="8"/><circle cx="147" cy="115" r="8"/></g><path d="M68 106a20 20 0 0 1 40 0zM128 106a20 20 0 0 1 40 0z" fill="#17804f"/></g>
+        <path class="lid" d="M70 114q18 14 36 0M130 114q18 14 36 0" fill="none" stroke="#20151a" stroke-width="6" stroke-linecap="round"/>
+        <path class="brow l" d="M72 82h30" stroke="#20151a" stroke-width="7" stroke-linecap="round"/><path class="brow r" d="M134 82h30" stroke="#20151a" stroke-width="7" stroke-linecap="round"/>
+        <path class="mouth" d="M100 158h36q-2 16-18 16t-18-16z" fill="#20151a"/>
+        <g><path d="M206 158h16q12 0 12 11t-12 11h-14" fill="none" stroke="#7fc8ee" stroke-width="7"/><path d="M168 148h42v38q0 8-8 8h-26q-8 0-8-8z" fill="#7fc8ee"/><path d="M180 140q-6-8 0-16M196 140q-6-8 0-16" fill="none" stroke="#fffaf0" stroke-width="4" stroke-linecap="round"/></g>
+        <text class="zzz" x="196" y="30" font-size="34" font-weight="800" fill="#fffaf0">zzz</text>
+      </svg>
+    </article>
+
+    <article class="person grandpa" data-role="grandpa">
+      <svg viewBox="0 0 240 200" aria-hidden="true">
+        <g stroke="#c8c3bb" stroke-width="7" stroke-linecap="round"><path d="M62 40V26M78 40 72 28M158 40V30M173 40 180 27"/></g>
+        <rect x="52" y="36" width="130" height="14" rx="3" fill="#20151a"/>
+        <rect x="32" y="46" width="172" height="150" rx="16" fill="#6f9a5b"/>
+        <g fill="#4d713d"><circle cx="48" cy="62" r="6"/><circle cx="188" cy="62" r="6"/></g>
+        <path d="M180 178l16-10M182 188l14-4" stroke="#4d713d" stroke-width="4" stroke-linecap="round"/>
+        <rect x="16" y="92" width="22" height="42" rx="4" fill="#cfd4d8"/><rect x="198" y="92" width="22" height="42" rx="4" fill="#cfd4d8"/>
+        <g class="eye"><circle cx="86" cy="112" r="17" fill="#fff"/><circle cx="150" cy="112" r="17" fill="#fff"/><g class="pupil" fill="#20151a"><circle cx="88" cy="114" r="7"/><circle cx="148" cy="114" r="7"/></g></g>
+        <path class="lid" d="M70 114q16 12 32 0M134 114q16 12 32 0" fill="none" stroke="#20151a" stroke-width="6" stroke-linecap="round"/>
+        <g fill="none" stroke="#3a2413" stroke-width="6"><circle cx="86" cy="112" r="26"/><circle cx="150" cy="112" r="26"/><path d="M112 108q6-6 12 0M60 108 38 102M176 108l22-6"/></g>
+        <path class="brow l" d="M66 78h38" stroke="#f2efe9" stroke-width="11" stroke-linecap="round"/><path class="brow r" d="M132 78h38" stroke="#f2efe9" stroke-width="11" stroke-linecap="round"/>
+        <path class="mouth" d="M102 164h32q-2 18-16 18t-16-18z" fill="#20151a"/>
+        <path d="M118 148c-10-10-34-8-48 12 18 10 38 8 48-2 10 10 30 12 48 2-14-20-38-22-48-12z" fill="#f2efe9"/>
+        <text class="zzz" x="196" y="30" font-size="34" font-weight="800" fill="#fffaf0">zzz</text>
+      </svg>
+    </article>
+  </section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const NAMES = {kid: "Kid", parent: "Parent", grandpa: "Grandpa"};
+const YEARS = {mobilenet_v1: 2017, mobilenet_v3: 2019, mobilenet_v4: 2024};
+const people = {};
+let seen = null, playing = false, asking = false, skip = null, last = null;
+
+function add(parent, tag, text, cls) {
+  const node = parent.appendChild(document.createElement(tag));
+  if (text) node.textContent = text;
+  if (cls) node.className = cls;
+  return node;
+}
+for (const person of document.querySelectorAll(".person")) {
+  const card = add(person, "div", "", "card");
+  people[person.dataset.role] = {person, card, name: add(card, "h2", NAMES[person.dataset.role]),
+    about: add(card, "small"), answer: add(add(card, "div", "", "answer-box"), "p", "", "answer"), list: add(card, "ol")};
+}
+const capital = s => s[0].toUpperCase() + s.slice(1);
+const pause = ms => new Promise(done => { const t = setTimeout(done, ms); skip = () => { clearTimeout(t); done(); }; });
+
+function mood(role, ...moods) {
+  for (const p of Object.values(people)) p.person.classList.remove("talking", "hold", "concede", "agree", "looking");
+  if (people[role]) people[role].person.classList.add(...moods);
+}
+function fit(node, largest, smallest, fits) {
+  for (let size = largest; size >= smallest; size -= .1) {
+    node.style.fontSize = `${size}em`;
+    if (fits()) return;
+  }
+}
+function setAnswer(role, now, was) {
+  const answer = people[role].answer;
+  answer.textContent = now;
+  people[role].name.textContent = NAMES[role];
+  if (was) add(people[role].name, "s", was);
+  // Long names such as "remote control" shrink until they fit on the card.
+  fit(answer, 2.3, 1.2, () => answer.scrollWidth <= answer.clientWidth);
+}
+function clearTable() {
+  mood();
+  $("dinner").classList.remove("cold");
+  $("bubble").className = "bubble empty";
+  $("verdict").hidden = true;
+  $("note").textContent = "";
+  for (const p of Object.values(people)) {
+    p.person.classList.remove("asleep");
+    p.answer.textContent = "";
+    p.name.querySelector("s")?.remove();
+    p.list.replaceChildren();
+    for (let i = 0; i < 5; i++) add(p.list, "li", "\u00a0").style.setProperty("--p", "0");
+  }
+}
+function showOpinion(role, opinion) {
+  const p = people[role];
+  const year = YEARS[opinion.model];
+  p.about.textContent = [opinion.board, opinion.model.replace("mobilenet_v", "MobileNetV") + (year ? `, ${year}` : "")].filter(Boolean).join(" · ");
+  setAnswer(role, capital(opinion.ranked[0][0]));
+  p.list.replaceChildren();
+  for (const [label, prob] of opinion.ranked) {
+    const row = add(p.list, "li");
+    row.style.setProperty("--p", `${prob * 100}%`);
+    row.dataset.label = label;
+    add(row, "span", label);
+    add(row, "span", prob < .01 ? "<1%" : `${Math.round(prob * 100)}%`);
+  }
+}
+function cite(role, label) {
+  for (const row of document.querySelectorAll("li")) row.classList.toggle("cited", Boolean(people[role]?.list.contains(row)) && row.dataset.label === label);
+}
+function say(line) {
+  const bubble = $("bubble"), person = people[line.role]?.person;
+  bubble.className = `bubble ${line.role}`;
+  const words = bubble.firstElementChild;
+  words.textContent = line.text;
+  fit(words, 3.1, 2.2, () => bubble.offsetHeight <= bubble.parentElement.offsetWidth * .27);
+  if (person) bubble.style.setProperty("--tail", `${person.offsetLeft + person.offsetWidth / 2 - bubble.offsetLeft}px`);
+}
+async function perform(result) {
+  playing = true;
+  $("ask").hidden = $("keys").hidden = true;
+  clearTable();
+  $("hint").hidden = true;
+  $("photo").hidden = false;
+  $("photo").src = `/photo?round=${result.round}`;
+  for (const p of Object.values(people)) p.person.classList.add("looking");
+  await pause(1100);
+  const answers = {};
+  for (const line of result.script) {
+    const p = people[line.role], opinion = result.opinions[line.role];
+    if (line.beat === "opening") { showOpinion(line.role, opinion); answers[line.role] = opinion.ranked[0][0]; }
+    if (line.beat === "absent") { mood(); p.person.classList.add("asleep"); setAnswer(line.role, "No answer"); }
+    else mood(line.role, "talking", line.beat);
+    if (line.beat === "concede") setAnswer(line.role, capital(line.cite), answers[line.role]);
+    if (line.beat === "no verdict") $("dinner").classList.add("cold");
+    cite(line.role, line.cite);
+    say(line);
+    await pause(900 + 62 * line.text.length);
+  }
+  mood(); cite();
+  const votes = Object.values(result.answers).filter(a => a === result.verdict).length;
+  $("note").textContent = result.verdict ? `Verdict, ${votes} of ${result.script.filter(l => l.beat === "opening" || l.beat === "absent").length} votes` : "Verdict";
+  $("verdict").textContent = result.verdict ? capital(result.verdict) : "None";
+  $("verdict").classList.toggle("long", (result.verdict || "").length > 9);
+  $("verdict").hidden = false;
+  skip = null;
+  await pause(3500);
+  $("ask").hidden = $("keys").hidden = false;
+  playing = false;
+}
+async function ask() {
+  if (playing || asking) return;
+  asking = true;
+  clearTable();
+  $("ask").disabled = true;
+  $("ask").textContent = "Everybody is looking…";
+  try {
+    const reply = await fetch("/play", {method: "POST"});
+    const result = await reply.json();
+    if (!reply.ok) throw new Error(result.error);
+    last = result; seen = result.round;
+    perform(result);
+  } catch (error) {
+    $("note").textContent = String(error.message).startsWith("camera")
+      ? "No picture from the camera. Check that it is plugged into Parent, then ask again."
+      : "Parent did not answer. Check that it is on, then ask again.";
+    console.error(error);
+  }
+  $("ask").disabled = false;
+  $("ask").textContent = "Ask the family";
+  asking = false;
+}
+$("ask").onclick = ask;
+document.addEventListener("keydown", event => {
+  if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
+  if (event.code === "Space") { event.preventDefault(); playing ? skip?.() : ask(); }
+  if (event.code === "KeyR" && last?.script && !playing && !asking) perform(last);
+});
+// Rounds started elsewhere, with curl for example, play here too.
+async function watch() {
+  try {
+    const result = await (await fetch("/last")).json();
+    if (!playing && !asking) {
+      if (seen !== null && result.round !== seen && result.script) perform(result);
+      last = result; seen = result.round;
+    }
+  } catch { /* Parent is restarting; keep asking */ }
+  setTimeout(watch, 1000);
+}
+clearTable();
+watch();
+</script>
+</body>
+</html>
