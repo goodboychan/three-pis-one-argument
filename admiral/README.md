@@ -15,6 +15,9 @@ admrl apply --compose -f admiral/grandpa.yml
 The parent also runs the rounds, so it needs the addresses of the other two. Set them as
 an override on that device only, before you assign the configuration to the fleet:
 
+The service is called `app` on purpose: Admiral applies a plain `env.NAME` override to the
+service with that name, and silently ignores it when there is none.
+
 ```sh
 admrl override device <parent> \
   --set env.ROLE=parent \

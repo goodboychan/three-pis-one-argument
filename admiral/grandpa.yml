@@ -1,7 +1,7 @@
 # Grandpa (Pi 3B+). His own fleet, so that he can refuse an update on his own.
 name: grandpa
 services:
-  family:
+  app:  # Admiral applies plain env overrides to the service named "app"
     image: ghcr.io/goodboychan/three-pis-one-argument:0.1.0
     network_mode: host
     restart: unless-stopped

@@ -2,7 +2,7 @@
 # made with a per-device override, see admiral/README.md.
 name: family
 services:
-  family:
+  app:  # Admiral applies plain env overrides to the service named "app"
     image: ghcr.io/goodboychan/three-pis-one-argument:0.1.0
     network_mode: host
     restart: unless-stopped
