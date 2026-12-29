@@ -30,8 +30,10 @@ Then assign each configuration to its fleet: in the dashboard, or by setting
 `spec.configuration` with `admrl edit fleet <name>`. Reserve the three addresses in your
 router, because the parent finds the others by address.
 
-Play a round:
+Plug a USB webcam into the parent. Put something in front of it and play a round, or send
+a photo of your own:
 
 ```sh
+curl -X POST "http://<parent-address>:8080/play?format=text"
 curl --data-binary @photo.jpg "http://<parent-address>:8080/round?format=text"
 ```

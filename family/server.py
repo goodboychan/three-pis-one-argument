@@ -5,11 +5,14 @@ MODEL       mobilenet_v1, mobilenet_v3 or mobilenet_v4 (default: the role's own)
 YIELD       how large a probability gap this device gives up over (default: the role's own)
 MODERATOR   1 on the device that runs rounds
 PEER_GRANDPA, PEER_PARENT, PEER_KID   http://address:port of the others (moderator only)
+CAMERA      webcam device, default /dev/video0 (moderator only)
 PORT        default 8080        THREADS   default 4        TIMEOUT   seconds, default 3
 
 POST /classify  JPEG or PNG -> this device's top 5
 POST /rebut     {"ranked": [...], "others": {...}} -> keep or change the answer
 POST /round     JPEG or PNG -> a whole round as JSON, or text with ?format=text (moderator only)
+POST /play      take a photo with the webcam and play a round, same replies (moderator only)
+GET  /photo     the last photo taken by /play (moderator only)
 GET  /health
 """
 import io
@@ -25,6 +28,7 @@ from urllib.parse import parse_qs, urlsplit
 from PIL import Image, ImageOps
 
 from . import lines, models
+from .camera import Camera, CameraError
 from .debate import DEFAULT_YIELD, SPEAKING_ORDER, Decision, Guess, decide, run_round
 from .labels import Labels
 
@@ -64,8 +68,9 @@ class Device:
 
 
 class Moderator:
-    def __init__(self, urls, timeout):
-        self.urls, self.timeout = urls, timeout
+    def __init__(self, urls, timeout, camera=None):
+        self.urls, self.timeout, self.camera = urls, timeout, camera
+        self.photo = None
         self.pool = ThreadPoolExecutor(16)
         self.lock = threading.Lock()  # one argument at a time
 
@@ -87,6 +92,10 @@ class Moderator:
             else:
                 replies[role] = job.result()
         return replies
+
+    def play(self):
+        self.photo = self.camera.shoot()
+        return self.round(self.photo)
 
     def round(self, body):
         open_photo(body)  # a broken photo is the sender's error, not three sleeping devices
@@ -115,15 +124,17 @@ class Handler(BaseHTTPRequestHandler):
     device: Device
     moderator: Moderator | None
 
-    def reply(self, status, payload, text=False):
-        body = (payload if text else json.dumps(payload)).encode()
+    def reply(self, status, payload, kind="application/json"):
+        body = payload if isinstance(payload, bytes) else json.dumps(payload).encode()
         self.send_response(status)
-        self.send_header("Content-Type", "text/plain; charset=utf-8" if text else "application/json")
+        self.send_header("Content-Type", kind)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
 
     def do_GET(self):
+        if self.path == "/photo" and self.moderator and self.moderator.photo:
+            return self.reply(200, self.moderator.photo, "image/jpeg")
         if self.path != "/health":
             return self.reply(404, {"error": "not found"})
         self.reply(200, {"role": self.device.role, "model": self.device.model_name,
@@ -134,6 +145,11 @@ class Handler(BaseHTTPRequestHandler):
         routes = {"/classify": self.device.classify, "/rebut": self.device.rebut}
         if self.moderator:
             routes["/round"] = self.moderator.round
+        if url.path == "/play" and self.moderator:
+            try:
+                return self.reply_round(self.moderator.play(), url)
+            except (CameraError, OSError) as error:
+                return self.reply(503, {"error": f"camera: {error}"})
         if url.path not in routes:
             return self.reply(404, {"error": "not found"})
         try:
@@ -146,9 +162,14 @@ class Handler(BaseHTTPRequestHandler):
             result = routes[url.path](self.rfile.read(length))
         except (OSError, ValueError, KeyError, TypeError, IndexError, AttributeError) as error:
             return self.reply(400, {"error": f"{type(error).__name__}: {error}"})
-        if url.path == "/round" and parse_qs(url.query).get("format") == ["text"]:
+        if url.path == "/round":
+            return self.reply_round(result, url)
+        self.reply(200, result)
+
+    def reply_round(self, result, url):
+        if parse_qs(url.query).get("format") == ["text"]:
             text = "".join(f"{role.upper():>9}  {line}\n" for role, line in result["script"])
-            return self.reply(200, text, text=True)
+            return self.reply(200, text.encode(), "text/plain; charset=utf-8")
         self.reply(200, result)
 
 
@@ -162,7 +183,8 @@ def main():
     if env.get("MODERATOR") == "1":
         urls = {r: env.get(f"PEER_{r.upper()}", "").rstrip("/") for r in SPEAKING_ORDER}
         urls[role] = f"http://127.0.0.1:{port}"
-        moderator = Moderator({r: u for r, u in urls.items() if u}, float(env.get("TIMEOUT", 3)))
+        moderator = Moderator({r: u for r, u in urls.items() if u}, float(env.get("TIMEOUT", 3)),
+                              Camera(env.get("CAMERA", "/dev/video0")))
     Handler.device, Handler.moderator = device, moderator
     print(f"{role} is awake on port {port}: {device.model_name}, yield {device.yield_width}", flush=True)
     ThreadingHTTPServer(("", port), Handler).serve_forever()

@@ -8,6 +8,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from PIL import Image
 
 from family import lines
+from family.camera import Camera, CameraError
 from family.debate import DEFAULT_YIELD, Guess, decide
 from family.labels import Labels
 from family.server import Moderator, open_photo
@@ -79,6 +80,23 @@ class Rounds(unittest.TestCase):
     def test_broken_photo_is_an_error(self):
         with self.assertRaises(OSError):
             Moderator({}, 1).round(b"hello")
+
+
+class WebcamPhoto(unittest.TestCase):
+    def camera(self, *command, **options):
+        camera = Camera(**options)
+        camera.command = list(command)
+        return camera
+
+    def test_returns_the_jpeg_only(self):
+        camera = self.camera("printf", r"noise\377\330picture")
+        self.assertEqual(camera.shoot(), b"\xff\xd8picture")
+
+    def test_failures_are_camera_errors(self):
+        for camera in (self.camera("false"), self.camera("true"), self.camera("no-such-tool"),
+                       self.camera("sleep", "5", timeout=.1)):
+            with self.assertRaises(CameraError):
+                camera.shoot()
 
 
 class Grouping(unittest.TestCase):
