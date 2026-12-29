@@ -1,0 +1,9 @@
+# Grandpa (Pi 3B+). His own fleet, so that he can refuse an update on his own.
+name: grandpa
+services:
+  family:
+    image: ghcr.io/goodboychan/three-pis-one-argument:0.1.0
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      ROLE: grandpa

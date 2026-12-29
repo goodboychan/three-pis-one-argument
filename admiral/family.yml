@@ -1,0 +1,10 @@
+# Parent (Pi 4B) and Kid (Pi 5). Every device starts as the kid; the parent is
+# made with a per-device override, see admiral/README.md.
+name: family
+services:
+  family:
+    image: ghcr.io/goodboychan/three-pis-one-argument:0.1.0
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      ROLE: kid
