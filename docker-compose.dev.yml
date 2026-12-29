@@ -1,0 +1,20 @@
+# The whole family on one machine, for development. Not the Admiral compose file.
+x-device: &device
+  build: .
+  image: pi-bake:dev
+  network_mode: host
+services:
+  grandpa:
+    <<: *device
+    environment: {ROLE: grandpa, PORT: "8101"}
+  kid:
+    <<: *device
+    environment: {ROLE: kid, PORT: "8103"}
+  parent:
+    <<: *device
+    environment:
+      ROLE: parent
+      PORT: "8102"
+      MODERATOR: "1"
+      PEER_GRANDPA: http://127.0.0.1:8101
+      PEER_KID: http://127.0.0.1:8103

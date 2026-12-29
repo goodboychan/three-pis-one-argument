@@ -1,0 +1,6 @@
+*
+!requirements.txt
+!Dockerfile
+!family
+!tools
+**/__pycache__
