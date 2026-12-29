@@ -237,7 +237,7 @@ function clearTable() {
 function showOpinion(role, opinion) {
   const p = people[role];
   const year = YEARS[opinion.model];
-  p.about.textContent = [opinion.board, opinion.model.replace("mobilenet_v", "MobileNetV") + (year ? `, ${year}` : "")].filter(Boolean).join(" · ");
+  p.about.textContent = [opinion.board?.replace("Raspberry ", ""), opinion.model.replace("mobilenet_v", "MobileNetV") + (year ? `, ${year}` : "")].filter(Boolean).join(" · ");
   setAnswer(role, capital(opinion.ranked[0][0]));
   p.list.replaceChildren();
   for (const [label, prob] of opinion.ranked) {
