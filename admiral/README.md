@@ -33,7 +33,7 @@ router, because the parent finds the others by address.
 Open `http://<parent-address>:8080/` in a browser to watch: Space asks the family about what the
 camera sees and skips to the next line, R plays the last round again.
 
-Plug a USB webcam into the parent. Put something in front of it and play a round, or send
+Plug a USB webcam and a speaker (the 3.5 mm jack) into the parent. Put something in front of it and play a round, or send
 a photo of your own:
 
 ```sh

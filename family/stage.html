@@ -186,7 +186,7 @@ const $ = id => document.getElementById(id);
 const NAMES = {kid: "Kid", parent: "Parent", grandpa: "Grandpa"};
 const YEARS = {mobilenet_v1: 2017, mobilenet_v3: 2019, mobilenet_v4: 2024};
 const people = {};
-let seen = null, playing = false, asking = false, skip = null, last = null;
+let playing = false, asking = false, last = null, answers = {}, rest = 0;
 
 function add(parent, tag, text, cls) {
   const node = parent.appendChild(document.createElement(tag));
@@ -200,7 +200,6 @@ for (const person of document.querySelectorAll(".person")) {
     about: add(card, "small"), answer: add(add(card, "div", "", "answer-box"), "p", "", "answer"), list: add(card, "ol")};
 }
 const capital = s => s[0].toUpperCase() + s.slice(1);
-const pause = ms => new Promise(done => { const t = setTimeout(done, ms); skip = () => { clearTimeout(t); done(); }; });
 
 function mood(role, ...moods) {
   for (const p of Object.values(people)) p.person.classList.remove("talking", "hold", "concede", "agree", "looking");
@@ -252,57 +251,56 @@ function cite(role, label) {
   for (const row of document.querySelectorAll("li")) row.classList.toggle("cited", Boolean(people[role]?.list.contains(row)) && row.dataset.label === label);
 }
 function say(line) {
-  const bubble = $("bubble"), person = people[line.role]?.person;
-  bubble.className = `bubble ${line.role}`;
+  const bubble = $("bubble"), person = people[line.voice]?.person;
+  bubble.className = `bubble ${line.voice}`;
   const words = bubble.firstElementChild;
   words.textContent = line.text;
   fit(words, 3.1, 2.2, () => bubble.offsetHeight <= bubble.parentElement.offsetWidth * .27);
   if (person) bubble.style.setProperty("--tail", `${person.offsetLeft + person.offsetWidth / 2 - bubble.offsetLeft}px`);
 }
-async function perform(result) {
-  playing = true;
+function look(result) {
+  last = result; answers = {}; playing = true;
+  clearTimeout(rest);
   $("ask").hidden = $("keys").hidden = true;
   clearTable();
   $("hint").hidden = true;
   $("photo").hidden = false;
   $("photo").src = `/photo?round=${result.round}`;
   for (const p of Object.values(people)) p.person.classList.add("looking");
-  await pause(1100);
-  const answers = {};
-  for (const line of result.script) {
-    const p = people[line.role], opinion = result.opinions[line.role];
-    if (line.beat === "opening") { showOpinion(line.role, opinion); answers[line.role] = opinion.ranked[0][0]; }
-    if (line.beat === "absent") { mood(); p.person.classList.add("asleep"); setAnswer(line.role, "No answer"); }
-    else mood(line.role, "talking", line.beat);
-    if (line.beat === "concede") setAnswer(line.role, capital(line.cite), answers[line.role]);
-    if (line.beat === "no verdict") $("dinner").classList.add("cold");
-    cite(line.role, line.cite);
-    say(line);
-    await pause(900 + 62 * line.text.length);
-  }
+}
+function show(line) {
+  const p = people[line.role], opinion = last.opinions[line.role];
+  if (line.beat === "opening") { showOpinion(line.role, opinion); answers[line.role] = opinion.ranked[0][0]; }
+  if (line.beat === "absent") { mood(); p.person.classList.add("asleep"); setAnswer(line.role, "No answer"); }
+  else mood(line.role, "talking", line.beat);
+  if (line.beat === "concede") setAnswer(line.role, capital(line.cite), answers[line.role]);
+  if (line.beat === "no verdict") $("dinner").classList.add("cold");
+  cite(line.role, line.cite);
+  say(line);
+}
+function finish() {
   mood(); cite();
-  const votes = Object.values(result.answers).filter(a => a === result.verdict).length;
-  $("note").textContent = result.verdict ? `Verdict, ${votes} of ${result.script.filter(l => l.beat === "opening" || l.beat === "absent").length} votes` : "Verdict";
-  $("verdict").textContent = result.verdict ? capital(result.verdict) : "None";
-  $("verdict").classList.toggle("long", (result.verdict || "").length > 9);
+  const votes = Object.values(last.answers).filter(a => a === last.verdict).length;
+  const family = last.script.filter(l => l.beat === "opening" || l.beat === "absent").length;
+  $("note").textContent = last.verdict ? `Verdict, ${votes} of ${family} votes` : "Verdict";
+  $("verdict").textContent = last.verdict ? capital(last.verdict) : "None";
+  $("verdict").classList.toggle("long", (last.verdict || "").length > 9);
   $("verdict").hidden = false;
-  skip = null;
-  await pause(3500);
-  $("ask").hidden = $("keys").hidden = false;
   playing = false;
+  // Leave the verdict alone on the wall for a moment before the button comes back.
+  rest = setTimeout(() => { $("ask").hidden = $("keys").hidden = false; }, 3500);
 }
 async function ask() {
   if (playing || asking) return;
   asking = true;
+  clearTimeout(rest);
   clearTable();
+  $("ask").hidden = $("keys").hidden = false;
   $("ask").disabled = true;
   $("ask").textContent = "Everybody is looking…";
   try {
     const reply = await fetch("/play", {method: "POST"});
-    const result = await reply.json();
-    if (!reply.ok) throw new Error(result.error);
-    last = result; seen = result.round;
-    perform(result);
+    if (!reply.ok) throw new Error((await reply.json()).error);
   } catch (error) {
     $("note").textContent = String(error.message).startsWith("camera")
       ? "No picture from the camera. Check that it is plugged into Parent, then ask again."
@@ -316,19 +314,31 @@ async function ask() {
 $("ask").onclick = ask;
 document.addEventListener("keydown", event => {
   if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
-  if (event.code === "Space") { event.preventDefault(); playing ? skip?.() : ask(); }
-  if (event.code === "KeyR" && last?.script && !playing && !asking) perform(last);
+  if (event.code === "Space") { event.preventDefault(); playing ? fetch("/skip", {method: "POST"}) : ask(); }
+  if (event.code === "KeyR" && !playing && !asking) fetch("/replay", {method: "POST"});
 });
-// Rounds started elsewhere, with curl for example, play here too.
+// The Pi with the speaker leads. It answers at the moment something changes, so the bubble
+// appears together with the voice, in every browser that is watching.
 async function watch() {
-  try {
-    const result = await (await fetch("/last")).json();
-    if (!playing && !asking) {
-      if (seen !== null && result.round !== seen && result.script) perform(result);
-      last = result; seen = result.round;
+  let version = -1, shown = -1;
+  for (;;) {
+    try {
+      const now = await (await fetch(`/now?after=${version}`)).json();
+      const first = version === -1;
+      version = now.version;
+      if (now.line === null || (first && now.done)) continue;
+      if (now.line === -1 || now.line < shown || first || now.round !== last?.round) {
+        look(await (await fetch("/last")).json());
+        shown = -1;
+      }
+      while (shown < now.line && shown < last.script.length - 1) show(last.script[++shown]);
+      if (!now.talking) for (const p of Object.values(people)) p.person.classList.remove("talking");
+      if (now.line === last.script.length && playing) finish();
+    } catch (error) {  // Parent is restarting; keep asking
+      console.error(error);
+      await new Promise(done => setTimeout(done, 1000));
     }
-  } catch { /* Parent is restarting; keep asking */ }
-  setTimeout(watch, 1000);
+  }
 }
 clearTable();
 watch();

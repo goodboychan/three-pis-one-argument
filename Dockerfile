@@ -5,6 +5,6 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY tools/fetch_models.py tools/
 RUN python tools/fetch_models.py models
-RUN apt-get update && apt-get install -y --no-install-recommends v4l-utils && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends v4l-utils espeak-ng alsa-utils && rm -rf /var/lib/apt/lists/*
 COPY family family
 CMD ["python", "-m", "family.server"]
